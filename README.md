@@ -38,3 +38,7 @@ The app itself is plain HTML, CSS and JavaScript in `www/`, shown in a WebView. 
 GPL-3.0-or-later (see `LICENSE`). Bundles [Stockfish 18](https://github.com/nmrugg/stockfish.js) (GPL-3.0), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause, see `www/vendor/chess.js.LICENSE`) and the Cburnett piece set from Wikimedia Commons via [cm-chessboard](https://github.com/shaack/cm-chessboard) (CC BY-SA 3.0).
 
 Not affiliated with or endorsed by Chess.com.
+
+## Releasing
+
+Commit the signed APK as `dist/Stellar-v<version>.apk` and push to `main`. The **Release APK** workflow publishes it under Releases.
