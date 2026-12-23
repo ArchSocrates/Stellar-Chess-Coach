@@ -1,4 +1,6 @@
 // Tiny DOM helpers and screen navigation.
+import {stopVoice} from './voice.js';
+import {updateNav} from './glass.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -17,12 +19,10 @@ export const onLeave = fn => cleanups.push(fn);
 const TABS = [['home', '♟', 'Home'], ['puzzles', '🧩', 'Puzzles'], ['learn', '🎓', 'Learn'], ['history', '🔍', 'Review'], ['more', '☰', 'More']];
 export const screens = {};
 function show(name, arg) {
-  cleanups.forEach(f => f()); cleanups = [];
+  stopVoice(); cleanups.forEach(f => f()); cleanups = [];
   document.querySelectorAll('.modal').forEach(m => m.remove());
   const app = $('#app'); app.className = 'screen-' + name; app.textContent = ''; window.scrollTo(0, 0);
-  const nav = $('#nav'); nav.hidden = !TABS.some(t => t[0] === name);
-  nav.textContent = ''; nav.append(...TABS.map(([id, icon, label]) =>
-    h('button', {class: id === name ? 'on' : '', onclick: () => go(id)}, h('b', {}, icon), h('span', {}, label))));
+  updateNav(TABS, name, go);
   screens[name](app, arg);
 }
 export function go(name, arg) {

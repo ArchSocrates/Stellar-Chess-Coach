@@ -6,11 +6,12 @@ const fresh = () => ({
   counts: {bullet: 0, blitz: 0, rapid: 0, daily: 0, puzzle: 0},
   games: [], current: null, lessons: {}, solved: [], mistakes: [],
   weak: {}, streak: {days: 0, last: ''}, rushBest: 0,
-  settings: {sound: true, theme: 'green', coords: true, legal: true, autoQueen: false},
+  settings: {sound: true, voice: true, voiceRate: 1, calm: false, theme: 'green', coords: true, legal: true, autoQueen: false},
   tc: {base: 600, inc: 0, days: 0}
 });
 let data;
 try { data = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { data = fresh(); }
+data.settings = {...fresh().settings, ...data.settings}; // settings added by newer versions get their defaults
 export const S = data;
 export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }

@@ -7,6 +7,7 @@ import {BOTS, botMove} from './bots.js';
 import {judgeLive, hanging, describe, parse, sanLine, LABELS, NAME, V} from './coach.js';
 import {openingName} from './content.js';
 import {sound, moveSound} from './sound.js';
+import {speak} from './voice.js';
 
 export const category = tc => tc.days ? 'daily' : !tc.base ? null : (tc.base + 40 * tc.inc) < 180 ? 'bullet' : (tc.base + 40 * tc.inc) < 600 ? 'blitz' : 'rapid';
 export const tcLabel = tc => tc.days ? `${tc.days} day${tc.days > 1 ? 's' : ''}` : !tc.base && !tc.inc ? 'No clock'
@@ -20,7 +21,7 @@ export function newGame({mode, botId, color = 'random', tc = {base: 0, inc: 0, d
     S.current = {mode, botId, color, tc, title, startFen: fen || new Chess().fen(), sans: [],
       times: {w: (tc.base || tc.inc) * 1000, b: (tc.base || tc.inc) * 1000},
       rated: mode === 'bot' && !fen && !!category(tc), deadline: tc.days ? Date.now() + tc.days * 864e5 : 0, date: Date.now()};
-    save(); go('game');
+    save(); sound.start(); go('game');
   };
   if (S.current?.sans.length > 1) modal('Start a new game?', h('p', {}, 'Your unfinished game will be discarded.'), [['Start new game', start, 'green'], ['Resume old game', () => go('game')]]);
   else start();
@@ -75,7 +76,7 @@ screens.game = app => {
   const board = new Board(boardEl, {orientation: flipped ? 'b' : 'w', onMove: userMove});
 
   const myTurn = () => friend || chess.turn() === me;
-  function say(text, extra = []) { msg.textContent = ''; msg.append(h('div', {class: 'avatar'}, coach ? '🧑‍🏫' : friend ? '🤝' : bot.face), h('div', {class: 'text'}, h('p', {}, text), ...extra)); }
+  function say(text, extra = [], aloud = coach) { if (aloud) speak(text); msg.textContent = ''; msg.append(h('div', {class: 'avatar'}, coach ? '🧑‍🏫' : friend ? '🤝' : bot.face), h('div', {class: 'text'}, h('button', {class: 'hear', 'aria-label': 'Read aloud', onclick: () => speak(text, true)}, '🔊'), h('p', {}, text), ...extra)); }
   function paint(opts = {}) {
     board.set(chess.fen(), {last, movable: over || pending || !myTurn() ? null : chess.turn(), ...opts});
     for (const b of [topBar, botBar]) {
@@ -123,11 +124,11 @@ screens.game = app => {
       hintMove = parse(r.best); hintStage = 1;
       const piece = chess.get(hintMove.from);
       paint({marks: {[hintMove.from]: 'hint'}});
-      say(`Look at your ${NAME[piece.type]} on ${hintMove.from}. Tap Hint again to see the move.`);
+      say(`Look at your ${NAME[piece.type]} on ${hintMove.from}. Tap Hint again to see the move.`, [], true);
     } else {
       paint({arrows: [hintMove]});
       const u = hintMove.from + hintMove.to + (hintMove.promotion || '');
-      say(`${sanLine(chess.fen(), [u], 1)}: it ${describe(chess.fen(), u)}.`);
+      say(`${sanLine(chess.fen(), [u], 1)}: it ${describe(chess.fen(), u)}.`, [], true);
     }
   }
   function threats() {
@@ -139,12 +140,12 @@ screens.game = app => {
     paint({marks});
     const list = a => a.map(p => `${NAME[p.type]} on ${p.square}`).join(', ');
     say([mine.length ? `In danger: your ${list(mine)}.` : 'None of your pieces are loose.',
-      theirs.length ? `You may be able to win: ${list(theirs)}. Check before you take.` : ''].join(' '));
+      theirs.length ? `You may be able to win: ${list(theirs)}. Check before you take.` : ''].join(' '), [], true);
   }
   function apply(move) {
     const before = chess.fen(), m = chess.move(move);
     if (timed) g.times[m.color] += g.tc.inc * 1000;
-    g.sans.push(m.san); last = m; hintStage = 0; moveSound(m, chess);
+    g.sans.push(m.san); last = m; hintStage = 0; moveSound(m, chess, friend || m.color === me);
     if (g.tc.days) g.deadline = Date.now() + g.tc.days * 864e5;
     save(); return {m, before};
   }
@@ -203,8 +204,9 @@ screens.game = app => {
   }
   function finish(result, reason) {
     if (over) return;
-    over = true; pending = false; sound.end();
+    over = true; pending = false;
     const myResult = result === '1/2-1/2' ? .5 : (result === '1-0') === (me === 'w') ? 1 : 0;
+    (friend ? (myResult === .5 ? sound.draw : sound.win) : myResult === 1 ? sound.win : myResult === 0 ? sound.lose : sound.draw)();
     const cat = category(g.tc);
     const delta = g.rated && cat ? updateRating(cat, bot.rating, myResult) : null;
     const rec = {id: g.date, date: Date.now(), mode: g.mode, botId: g.botId, color: me, tc: g.tc, startFen: g.startFen, sans: g.sans, result, reason};
@@ -228,7 +230,9 @@ screens.game = app => {
     if (over || document.hidden) return;
     if (g.tc.days && g.deadline < Date.now() && myTurn()) return flag(chess.turn());
     if (!timed || !g.sans.length || pending) return; // clocks start after the first move and stop while the coach talks
-    const c = chess.turn(); g.times[c] -= Math.min(dt, 1000);
+    const c = chess.turn(), had = g.times[c]; g.times[c] -= Math.min(dt, 1000);
+    const warn = Math.min(20000, g.tc.base * 100);
+    if (had > warn && g.times[c] <= warn && (friend || c === me)) sound.lowtime();
     for (const b of [topBar, botBar]) if (b.dataset.c === c) b.querySelector('.clock').textContent = clockText(g.times[c]);
     if (g.times[c] <= 0) flag(c);
   }, 100);

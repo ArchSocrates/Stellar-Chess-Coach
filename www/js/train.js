@@ -7,6 +7,7 @@ import {parse, uci, describe} from './coach.js';
 import {LESSONS, CATS, TEST} from './content.js';
 import {newGame} from './game.js';
 import {sound, moveSound} from './sound.js';
+import {speak} from './voice.js';
 
 let PUZZLES;
 export async function puzzles() { return PUZZLES ||= (await (await fetch('data/puzzles.json')).json()).map((p, i) => ({...p, id: i})); }
@@ -23,7 +24,7 @@ function pick(list, rating) {
 function layout(app, title, right) {
   const boardEl = h('div'), msg = h('div', {class: 'bubble'}), actions = h('div', {class: 'actions'}), extra = h('div');
   app.append(header(title, right), h('div', {class: 'game'}, h('div', {class: 'stage'}, boardEl), h('div', {class: 'side'}, extra, msg, actions)));
-  const say = (text, cls) => { msg.textContent = ''; msg.append(h('div', {class: 'avatar'}, '🧑‍🏫'), h('div', {class: 'text'}, cls ? h('span', {class: 'tag ' + cls[0]}, cls[1]) : '', h('p', {}, text))); };
+  const say = (text, cls, aloud = true) => { if (aloud) speak(text); msg.textContent = ''; msg.append(h('div', {class: 'avatar'}, '🧑‍🏫'), h('div', {class: 'text'}, h('button', {class: 'hear', 'aria-label': 'Read aloud', onclick: () => speak(text, true)}, '🔊'), cls ? h('span', {class: 'tag ' + cls[0]}, cls[1]) : '', h('p', {}, text))); };
   return {boardEl, actions, extra, say};
 }
 
@@ -59,7 +60,7 @@ screens.puzzle = async (app, opts) => {
     else if (opts.mode === 'theme') { const l = all.filter(q => q.t.includes(opts.theme)); p = pick(l.length ? l : all, S.ratings.puzzle); }
     else p = pick(all, rush ? 450 + score * 70 : S.ratings.puzzle);
     reset(); failed = false;
-    ui.say(`${chess.turn() === 'w' ? 'White' : 'Black'} to move. Find the best move.`);
+    ui.say(`${chess.turn() === 'w' ? 'White' : 'Black'} to move. Find the best move.`, null, !rush);
     if (!rush) status.textContent = opts.mode === 'rated' ? `★ ${S.ratings.puzzle}` : '';
     ui.actions.textContent = '';
     if (!rush) ui.actions.append(btn('💡 Hint', () => { fail(); board.set(chess.fen(), {marks: {[p.m[step].slice(0, 2)]: 'hint'}, movable: chess.turn()}); }),
@@ -77,14 +78,14 @@ screens.puzzle = async (app, opts) => {
     if (uci(m) !== want && !chess.isCheckmate()) {
       sound.bad(); fail(); board.set(chess.fen(), {last: m, marks: {[m.to]: 'danger'}, movable: null});
       chess.undo();
-      if (rush) { ui.say('Not quite.', ['blunder', '✗ Wrong']); update(); auto = setTimeout(next, 700); }
+      if (rush) { ui.say('Not quite.', ['blunder', '✗ Wrong'], false); update(); auto = setTimeout(next, 700); }
       else { ui.say(`${m.san} is not the move. Think about checks, captures and threats.`, ['mistake', '✗ Try again']); auto = setTimeout(() => board.set(chess.fen(), {movable: chess.turn()}), 700); }
       return;
     }
     step++; moveSound(m, chess); board.set(chess.fen(), {last: m, movable: null});
     if (step >= p.m.length || chess.isGameOver()) return solved(before, m);
-    ui.say('Good! Keep going.', ['best', '✓']);
-    auto = setTimeout(() => { const r = chess.move(parse(p.m[step++])); moveSound(r, chess); board.set(chess.fen(), {last: r, movable: chess.turn()}); }, 450);
+    ui.say('Good! Keep going.', ['best', '✓'], !rush);
+    auto = setTimeout(() => { const r = chess.move(parse(p.m[step++])); moveSound(r, chess, false); board.set(chess.fen(), {last: r, movable: chess.turn()}); }, 450);
   }
   function solved(before, m) {
     sound.good(); touchStreak();
@@ -179,7 +180,7 @@ screens.lesson = (app, lesson) => {
     timer = setTimeout(reply, 600);
   }
   function reply() {
-    const m = chess.move(step().line[k++]); moveSound(m, chess);
+    const m = chess.move(step().line[k++]); moveSound(m, chess, false);
     board.set(chess.fen(), {last: m, movable: learner()});
     if (k >= step().line.length) finish();
   }
@@ -197,6 +198,7 @@ export const levelName = r => r < 500 ? 'New player' : r < 800 ? 'Beginner' : r 
 screens.welcome = app => {
   const name = h('input', {placeholder: 'Your name', maxlength: 20, value: S.name === 'Player' ? '' : S.name});
   const start = r => { S.name = name.value.trim() || 'Player'; save(); go('test', r); };
+  speak('Welcome to Stellar. First, a short test so your coach can match the lessons and opponents to you. How much chess have you played?');
   app.append(h('div', {class: 'page narrow'}, h('div', {class: 'logo big', html: '<img src="logo.svg" alt="">'}), h('h2', {}, 'Stellar: Chess Coach'),
     h('p', {}, 'First, a short test (about 3 minutes) so your coach can match the lessons and opponents to you.'), name,
     h('h3', {}, 'How much chess have you played?'),
@@ -215,13 +217,14 @@ screens.test = (app, startRating) => {
     item = TEST.map((t, i) => [t, i]).filter(([, i]) => !used.has(i)).sort((a, b) => Math.abs(a[0].r - est) - Math.abs(b[0].r - est))[0];
     used.add(item[1]); item = item[0]; count.textContent = `${n + 1}/${TOTAL}`; body.textContent = '';
     if (item.q) {
+      speak(item.q);
       body.append(h('div', {class: 'page narrow'}, h('h2', {}, item.q), item.a.map((a, i) => btn(a, () => answer(i === item.ok), 'wide')), btn('I don’t know', () => answer(false), 'link')));
     } else {
       const boardEl = h('div');
       body.append(h('div', {class: 'game'}, h('div', {class: 'stage'}, boardEl), h('div', {class: 'side'}, h('div', {class: 'bubble'}, h('p', {}, item.p)), h('div', {class: 'actions'}, btn('I don’t know', () => answer(false))))));
       const c = new Chess(item.fen);
       const b = new Board(boardEl, {orientation: c.turn(), onMove: mv => { const m = c.move(mv); b.set(c.fen(), {last: m, movable: null}); moveSound(m, c); answer(item.m.includes(m.san) || c.isCheckmate()); }});
-      b.set(item.fen, {movable: c.turn()});
+      b.set(item.fen, {movable: c.turn()}); speak(item.p);
     }
   }
   function answer(ok) {
@@ -236,6 +239,7 @@ screens.test = (app, startRating) => {
     for (const k of Object.keys(S.ratings)) S.ratings[k] = r;
     S.placed = true; S.level = r; save();
     const rec = recommended();
+    sound.win(); speak(`Your starting level is ${levelName(r)}. Your coach suggests starting with ${rec.title}.`);
     body.textContent = ''; count.textContent = '';
     body.append(h('div', {class: 'page narrow center'}, h('h2', {}, levelName(r)), h('div', {class: 'hero'}, h('b', {}, r), h('span', {}, 'starting rating')),
       h('p', {}, `You answered ${right} of ${TOTAL} correctly. This is an estimate; it will adjust as you play.`),

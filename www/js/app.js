@@ -1,6 +1,8 @@
 import {S, save, reset, today} from './store.js';
 import {h, btn, go, back, refresh, screens, header, modal} from './ui.js';
 import {Board, loadSprite} from './board.js';
+import {speak, stopVoice, voiceAvailable} from './voice.js';
+import {initGlass} from './glass.js';
 import {BOTS, botNear} from './bots.js';
 import {newGame, tcLabel, category} from './game.js';
 import {gameRow, topAdvice} from './review.js';
@@ -97,7 +99,7 @@ screens.more = app => {
   const w = games.filter(g => g.result !== '1/2-1/2' && (g.result === '1-0') === (g.color === 'w')).length;
   const d = games.filter(g => g.result === '1/2-1/2').length;
   const reviewed = games.filter(g => g.accuracy != null);
-  const toggle = (key, label) => h('label', {class: 'opt'}, label, h('input', {type: 'checkbox', checked: S.settings[key] ? '' : false, onchange: e => { S.settings[key] = e.target.checked; save(); }}));
+  const toggle = (key, label) => h('label', {class: 'opt'}, label, h('input', {type: 'checkbox', checked: S.settings[key] ? '' : false, onchange: e => { S.settings[key] = e.target.checked; save(); if (key === 'voice') e.target.checked ? speak('Voiceover on. I will read the instructions to you.') : stopVoice(); if (key === 'calm') document.body.classList.toggle('calm', e.target.checked); }}));
   const theme = h('select', {onchange: e => { S.settings.theme = e.target.value; save(); }}, ['green', 'brown', 'blue'].map(t => h('option', {value: t, selected: t === S.settings.theme ? '' : false}, t)));
   app.append(h('div', {class: 'page'},
     h('h2', {}, S.name), h('p', {class: 'muted'}, 'All data is stored only on this device.'),
@@ -107,13 +109,18 @@ screens.more = app => {
     h('p', {}, `Average accuracy ${reviewed.length ? Math.round(reviewed.reduce((s, g) => s + g.accuracy, 0) / reviewed.length) + '%' : '–'} · Puzzles solved ${S.solved.length} · Lessons ${Object.keys(S.lessons).length}`),
     Object.keys(S.weak).length ? h('p', {}, 'Most common slips: ' + Object.entries(S.weak).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').toLowerCase()} (${v})`).join(', ')) : null,
     h('h3', {}, 'Settings'),
-    toggle('sound', 'Sounds'), toggle('coords', 'Board coordinates'), toggle('legal', 'Show legal moves'), toggle('autoQueen', 'Always promote to queen'),
+    toggle('sound', 'Sound effects'), toggle('voice', 'Voiceover'),
+    h('label', {class: 'opt'}, 'Voice speed', h('select', {onchange: e => { S.settings.voiceRate = +e.target.value; save(); speak('This is how fast I will talk.', true); }},
+      [[.85, 'Slow'], [1, 'Normal'], [1.2, 'Fast']].map(([v, l]) => h('option', {value: v, selected: v === S.settings.voiceRate ? '' : false}, l)))),
+    voiceAvailable() ? null : h('p', {class: 'error'}, 'No voice engine is ready. In Android settings, search for “Text-to-speech” and install or choose an engine, then reopen the app.'),
+    toggle('calm', 'Reduce transparency and motion'), toggle('coords', 'Board coordinates'), toggle('legal', 'Show legal moves'), toggle('autoQueen', 'Always promote to queen'),
     h('label', {class: 'opt'}, 'Board colours', theme),
     btn('Retake the skill test', () => go('welcome'), 'wide'),
     btn('Erase all data', () => modal('Erase everything?', h('p', {}, 'Ratings, games and progress will be deleted from this device.'), [['Erase', reset, 'danger'], ['Cancel']]), 'wide'),
     h('h3', {}, 'About'),
-    h('p', {class: 'muted'}, 'Stellar: Chess Coach, version 1.0. Free software under the GNU GPL v3. Engine: Stockfish 18 (GPL v3). Rules: chess.js (BSD-2). Pieces: Cburnett, from Wikimedia Commons (CC BY-SA 3.0). Not affiliated with Chess.com.')));
+    h('p', {class: 'muted'}, 'Stellar: Chess Coach, version 1.1. Free software under the GNU GPL v3. Engine: Stockfish 18 (GPL v3). Rules: chess.js (BSD-2). Pieces: Cburnett, from Wikimedia Commons (CC BY-SA 3.0). Not affiliated with Chess.com.')));
 };
 
 window.appBack = back; // called by the Android back button
+initGlass();
 loadSprite().then(() => go(S.placed ? 'home' : 'welcome'));

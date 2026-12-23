@@ -7,6 +7,8 @@ import {BOTS} from './bots.js';
 import {judge, parse, winPct, moveAccuracy, LABELS} from './coach.js';
 import {openingName, inBook, LESSONS} from './content.js';
 import {tcLabel, newGame} from './game.js';
+import {speak} from './voice.js';
+import {moveSound} from './sound.js';
 
 export const gameName = g => g.mode === 'friend' ? 'Pass & Play' : g.mode === 'practice' ? 'Practice' : BOTS.find(b => b.id === g.botId)?.name || 'Game';
 export function gameRow(g) {
@@ -51,7 +53,9 @@ screens.review = (app, game) => {
   board.movable = null;
 
   function show(i) {
+    const was = at;
     at = Math.max(0, Math.min(game.sans.length, i));
+    if (at === was + 1) { const after = new Chess(fens[at]); moveSound(verbose[at - 1], after); }
     const j = res && at ? res.moves[at - 1] : null, m = verbose[at - 1];
     board.set(fens[at], {last: m, arrows: j && !['best', 'book', 'brilliant'].includes(j.cls) ? [parse(j.best)] : [], movable: null});
     if (res) {
@@ -65,7 +69,8 @@ screens.review = (app, game) => {
     else {
       const [icon, label] = LABELS[j.cls];
       const retry = ['mistake', 'blunder', 'inaccuracy'].includes(j.cls) ? btn('Retry this move', () => go('puzzle', {mode: 'single', puzzle: {f: fens[at - 1], m: [j.best], t: ['mistake'], r: S.ratings.puzzle}}), 'green') : null;
-      info.append(h('div', {class: 'avatar'}, '🧑‍🏫'), h('div', {class: 'text'}, h('span', {class: 'tag ' + j.cls}, `${icon} ${m.san} · ${label}`), h('p', {}, j.why), retry));
+      speak(j.why);
+      info.append(h('div', {class: 'avatar'}, '🧑‍🏫'), h('div', {class: 'text'}, h('button', {class: 'hear', 'aria-label': 'Read aloud', onclick: () => speak(j.why, true)}, '🔊'), h('span', {class: 'tag ' + j.cls}, `${icon} ${m.san} · ${label}`), h('p', {}, j.why), retry));
     }
     list.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === at - 1));
     graph.querySelector('line')?.setAttribute('x1', at); graph.querySelector('line')?.setAttribute('x2', at);

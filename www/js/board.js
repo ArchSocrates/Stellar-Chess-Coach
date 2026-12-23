@@ -1,5 +1,6 @@
 import {Chess} from '../vendor/chess.js';
 import {S} from './store.js';
+import {sound} from './sound.js';
 
 let spriteLoaded;
 export function loadSprite() {
@@ -25,6 +26,8 @@ export class Board {
     this.render();
   }
   set(fen, {last = null, arrows = [], marks = {}, movable} = {}) {
+    const key = last ? last.from + last.to + fen : '';
+    this.slide = !!key && key !== this.slid && !this.dropped; this.slid = key; this.dropped = false;
     this.fen = fen; this.last = last; this.arrows = arrows; this.marks = marks;
     if (movable !== undefined) this.movable = movable;
     this.sel = null; this.drag = null; this.closePromo(); this.render();
@@ -51,7 +54,7 @@ export class Board {
     if (this.canPick(sq)) {
       const was = this.sel === sq; this.sel = sq; this.drag = {sq, was, x: e.clientX, y: e.clientY, moved: false};
       try { this.el.setPointerCapture(e.pointerId); } catch {}
-    } else this.sel = null;
+    } else { if (this.sel && this.sel !== sq) sound.illegal(); this.sel = null; }
     this.render();
   }
   move(e) {
@@ -67,7 +70,10 @@ export class Board {
   up(e) {
     const d = this.drag; if (!d) return; this.drag = null;
     const sq = this.squareAt(e);
-    if (d.moved && sq && sq !== d.sq && this.targets(d.sq).some(m => m.to === sq)) return this.attempt(d.sq, sq);
+    if (d.moved && sq && sq !== d.sq) {
+      if (this.targets(d.sq).some(m => m.to === sq)) { this.dropped = true; return this.attempt(d.sq, sq); }
+      sound.illegal();
+    }
     if (!d.moved && d.was) this.sel = null;
     this.render();
   }
@@ -119,5 +125,11 @@ export class Board {
       h += '</svg>';
     }
     this.el.innerHTML = h;
+    if (this.slide && this.last) {
+      this.slide = false;
+      const [x1, y1] = this.xy(this.last.from), [x2, y2] = this.xy(this.last.to);
+      this.el.querySelector(`[data-p="${this.last.to}"]`)?.animate(
+        [{transform: `translate(${(x1 - x2) * 100}%, ${(y1 - y2) * 100}%)`}, {transform: 'none'}], {duration: 190, easing: 'cubic-bezier(.25,.8,.3,1)'});
+    }
   }
 }

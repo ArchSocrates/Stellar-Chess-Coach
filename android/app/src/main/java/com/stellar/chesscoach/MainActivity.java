@@ -3,9 +3,11 @@ package com.stellar.chesscoach;
 import android.app.Activity;
 import android.graphics.Insets;
 import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -17,11 +19,57 @@ import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.Locale;
 
 /** Hosts the bundled web app. Nothing is loaded from the network. */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private WebView web;
+    private TextToSpeech tts;
+    private volatile boolean voiceReady;
+    private String waiting;
+    private float waitingRate = 1;
+
+    /** Lets the bundled page read its instructions aloud. Only our own local pages can ever load. */
+    private final class Voice {
+        @JavascriptInterface
+        public void speak(String text, float rate) {
+            runOnUiThread(() -> say(text, rate));
+        }
+
+        @JavascriptInterface
+        public void stop() {
+            runOnUiThread(() -> {
+                waiting = null;
+                if (voiceReady) tts.stop();
+            });
+        }
+
+        @JavascriptInterface
+        public boolean available() {
+            return voiceReady;
+        }
+    }
+
+    private void say(String text, float rate) {
+        if (!voiceReady) { // the engine is still starting: remember the newest line
+            waiting = text;
+            waitingRate = rate;
+            return;
+        }
+        tts.setSpeechRate(rate);
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "stellar");
+    }
+
+    private void startVoice() {
+        tts = new TextToSpeech(this, status -> {
+            if (status != TextToSpeech.SUCCESS) return;
+            int language = tts.setLanguage(Locale.US);
+            voiceReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED;
+            if (voiceReady && waiting != null) say(waiting, waitingRate);
+            waiting = null;
+        });
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -54,6 +102,8 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
+        startVoice();
+        web.addJavascriptInterface(new Voice(), "StellarVoice");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -107,7 +157,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (voiceReady) tts.stop();
         web.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) tts.shutdown();
+        super.onDestroy();
     }
 
     @Override

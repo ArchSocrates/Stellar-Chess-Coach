@@ -11,8 +11,8 @@ android {
         applicationId 'com.stellar.chesscoach'
         minSdk 35
         targetSdk 37
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
     // The web app in ../../www is packaged as the APK's assets.
     sourceSets.main.assets.srcDirs = ['../../www']
