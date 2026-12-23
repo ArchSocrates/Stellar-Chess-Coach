@@ -119,10 +119,73 @@ screens.puzzle = async (app, opts) => {
   if (rush) { update(); timer = setInterval(() => { if (document.hidden) return; left--; update(); if (left <= 0) { clearTimeout(auto); done(); } }, 1000); }
 };
 
+let BOOK_DATA;
+const book = async () => BOOK_DATA ||= await (await fetch('data/book.json')).json();
 screens.learn = app => {
-  app.append(h('div', {class: 'page'}, h('h2', {}, 'Learn'), btn('💡 Tips and tricks', () => go('tips'), 'wide'), CATS.map(cat => [h('h3', {}, cat), h('div', {class: 'lessons'},
+  app.append(h('div', {class: 'page'}, h('h2', {}, 'Learn'),
+    h('button', {class: 'tip bookcard', onclick: () => go('book')}, h('span', {}, h('b', {}, '📖 Chess Fundamentals'), h('small', {}, 'Capablanca’s 1921 course, played out on the board')), h('b', {}, '›')),
+    btn('💡 Tips and tricks', () => go('tips'), 'wide'), CATS.map(cat => [h('h3', {}, cat), h('div', {class: 'lessons'},
     LESSONS.filter(l => l.cat === cat).map(l => h('button', {class: 'lesson', onclick: () => go('lesson', l)},
       h('span', {}, l.title), h('small', {}, ['Beginner', 'Easy', 'Intermediate', 'Advanced'][l.level]), h('b', {}, S.lessons[l.id] ? '✓' : '›'))))])));
+};
+const row = (title, sub, mark, onclick) => h('button', {class: 'lesson', onclick}, h('span', {}, title), h('small', {}, sub), h('b', {}, mark));
+screens.book = async app => {
+  let alive = true; onLeave(() => { alive = false; });
+  const data = await book(); if (!alive) return;
+  app.append(header('Chess Fundamentals'), h('div', {class: 'page'},
+    h('p', {}, 'J. R. Capablanca, world champion 1921 to 1927. His ideas in plain words, his positions on your board, and his 14 annotated games.'),
+    data.chapters.map(ch => [h('h3', {}, ch.title), h('div', {class: 'lessons'}, ch.lessons.map(l =>
+      row(l.title, ['Beginner', 'Easy', 'Intermediate', 'Advanced'][l.level], S.lessons[l.id] ? '✓' : '›', () => go('lesson', l))))]),
+    h('h3', {}, 'His games, with his notes (Part II)'), h('div', {class: 'lessons'}, data.games.map(g =>
+      row(`${g.n}. ${g.white} – ${g.black}`, `${titleCase(g.opening)}, ${g.event}`, S.lessons['cf-game-' + g.n] ? '✓' : '›', () => go('bookGame', g))))));
+};
+const titleCase = s => s.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+screens.bookGame = (app, g) => {
+  let timer; onLeave(() => clearTimeout(timer));
+  const hero = /Capablanca/.test(g.white) ? 'w' : 'b';
+  let i = 0, guess = false, tries = 0, chess = new Chess();
+  const progress = h('b');
+  const ui = layout(app, `Game ${g.n}`, progress);
+  const board = new Board(ui.boardEl, {orientation: hero, onMove: tryMove});
+  const label = n => `${(n >> 1) + 1}${n % 2 ? '…' : '.'} ${g.moves[n]}`;
+  const myTurn = () => guess && i < g.moves.length && chess.turn() === hero;
+  function position(n) {
+    chess = new Chess(); let last = null;
+    for (i = 0; i < n; i++) last = chess.move(g.moves[i]);
+    return last;
+  }
+  function show(last, spoken = true) {
+    progress.textContent = `${i}/${g.moves.length}`;
+    board.set(chess.fen(), {last, movable: myTurn() ? hero : null});
+    if (!i) ui.say(`${g.white} against ${g.black}, ${g.event}. Step through with Next, or turn on guessing and find Capablanca’s moves yourself. His notes use the old notation: Kt means knight, and K 4 is your king’s file, fourth rank.`, null, spoken);
+    else {
+      const note = g.notes[i - 1], end = i === g.moves.length ? ' The game ends here.' : '';
+      ui.say((note || (myTurn() ? 'Your move. What did Capablanca play?' : 'No note on this move.')) + end, ['best', label(i - 1)], spoken && !!(note || end));
+      if (end) { S.lessons['cf-game-' + g.n] = 1; touchStreak(); save(); }
+    }
+    controls();
+  }
+  function controls() {
+    ui.actions.textContent = '';
+    ui.actions.append(btn('⏮', () => { clearTimeout(timer); show(position(0)); }), btn('◀ Back', () => { clearTimeout(timer); show(position(Math.max(0, i - 1)), false); }),
+      btn('Next ▶', () => { clearTimeout(timer); step(); }, 'green'), btn(guess ? 'Guessing: on' : 'Guess his moves', () => { clearTimeout(timer); guess = !guess; show(position(i), false); if (guess) auto(); }, guess ? 'gold' : ''));
+  }
+  function step() {
+    if (i >= g.moves.length) return;
+    const m = chess.move(g.moves[i++]); tries = 0; moveSound(m, chess); show(m);
+    if (guess) auto();
+  }
+  // In guessing mode the opponent replies by itself.
+  function auto() { if (i < g.moves.length && chess.turn() !== hero) timer = setTimeout(step, g.notes[i - 1] ? 2500 : 700); }
+  function tryMove(mv) {
+    const m = chess.move(mv);
+    if (m.san === g.moves[i]) { chess.undo(); return step(); }
+    chess.undo(); sound.bad(); tries++;
+    const want = chess.move(g.moves[i]); chess.undo();
+    ui.say(tries > 1 ? `He played ${want.san}. Follow the arrow.` : `${m.san} is not what he played. Look again.`);
+    board.set(chess.fen(), {arrows: tries > 1 ? [want] : [], movable: hero});
+  }
+  show(null);
 };
 screens.tips = app => {
   app.append(header('Tips and tricks'), h('div', {class: 'page'}, Object.entries(TIPS).map(([name, tips]) =>
@@ -144,7 +207,7 @@ screens.lesson = (app, lesson) => {
   function load() {
     const s = step(); progress.textContent = `${i + 1}/${lesson.steps.length}`;
     chess = new Chess(s.fen || undefined); k = 0; tries = 0;
-    board.orientation = s.line ? learner() : chess.turn() === 'b' ? 'b' : 'w';
+    board.orientation = s.line ? learner() : s.orient || (chess.turn() === 'b' ? 'b' : 'w');
     board.set(chess.fen(), {movable: s.line ? learner() : null});
     ui.actions.textContent = '';
     if (s.line) {
@@ -161,7 +224,7 @@ screens.lesson = (app, lesson) => {
     const lastStep = i === lesson.steps.length - 1;
     return btn(lastStep ? 'Finish lesson ✓' : 'Next ▶', () => {
       if (!lastStep) { i++; load(); return; }
-      S.lessons[lesson.id] = 1; touchStreak(); save(); go('learn');
+      S.lessons[lesson.id] = 1; touchStreak(); save(); lesson.cat === 'Capablanca' ? back() : go('learn');
     }, cls);
   }
   function showMove() {

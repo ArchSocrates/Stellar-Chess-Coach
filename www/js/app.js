@@ -121,7 +121,7 @@ screens.more = app => {
     btn('Retake the skill test', () => go('welcome'), 'wide'),
     btn('Erase all data', () => modal('Erase everything?', h('p', {}, 'Ratings, games and progress will be deleted from this device.'), [['Erase', reset, 'danger'], ['Cancel']]), 'wide'),
     h('h3', {}, 'About'),
-    h('p', {class: 'muted'}, 'Stellar: Chess Coach, version 1.2. Free software under the GNU GPL v3. Engine: Stockfish 18 (GPL v3). Rules: chess.js (BSD-2). Pieces: Cburnett, from Wikimedia Commons (CC BY-SA 3.0). Not affiliated with Chess.com.')));
+    h('p', {class: 'muted'}, 'Stellar: Chess Coach, version 1.3. Free software under the GNU GPL v3. Engine: Stockfish 18 (GPL v3). Rules: chess.js (BSD-2). Pieces: Cburnett, from Wikimedia Commons (CC BY-SA 3.0). Course: J. R. Capablanca, Chess Fundamentals (1921, public domain), from the Project Gutenberg transcription. Not affiliated with Chess.com.')));
 };
 
 window.appBack = back; // called by the Android back button

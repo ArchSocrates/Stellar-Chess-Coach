@@ -153,3 +153,8 @@ select option{background:#141416}
 .moves.wrap .great{color:#7fb3dc}.moves.wrap .miss{color:#ff7a78}
 .counts>div{align-items:center}.counts span{text-align:left;display:flex;align-items:center;justify-content:center}.phases{margin-top:10px;border-top:1px solid var(--rim);padding-top:8px}
 .lines{display:flex;flex-direction:column;gap:4px;font-size:13px}.lines>div{display:flex;gap:8px;background:rgba(255,255,255,.07);border-radius:10px;padding:5px 8px;overflow:hidden;white-space:nowrap}.lines b{min-width:40px}.lines span{overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+
+/* v1.3: Capablanca course */
+.bookcard span { display: flex; flex-direction: column; text-align: left; }
+.bookcard small { opacity: .7; }
+.side .bubble .text p { max-height: 34vh; overflow-y: auto; }
