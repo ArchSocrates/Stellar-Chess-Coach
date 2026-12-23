@@ -4,7 +4,7 @@ An offline Android chess coach for phones (including Poco) and tablets (includin
 
 ## Install
 
-1. Open the **Releases** page and download `Stellar-v1.3.apk` on your device.
+1. Open the **Releases** page and download `Stellar-v1.4.apk` on your device.
 2. Open the file. When Android asks, allow your browser or file manager to install apps (on HyperOS: *Allow from this source*).
 
 Requires Android 15, 16 or 17.

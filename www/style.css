@@ -158,3 +158,27 @@ select option{background:#141416}
 .bookcard span { display: flex; flex-direction: column; text-align: left; }
 .bookcard small { opacity: .7; }
 .side .bubble .text p { max-height: 34vh; overflow-y: auto; }
+
+/* v1.4: nothing in a side panel may be squeezed, or it spills over its neighbours */
+.side>*{flex-shrink:0}
+header .right{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.mute{width:40px;height:40px;flex:none;border-radius:50%;background:var(--glass);border:1px solid var(--rim);box-shadow:var(--shine);text-align:center;font-size:18px}
+.mute.off{opacity:.6}
+.movenav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 6px 0}.movenav .btn{padding:8px 0}
+.btn:disabled{opacity:.35;pointer-events:none}
+.viewing{font-size:13px;text-align:center;color:var(--green);padding:4px 6px 0;min-height:22px}
+.moves button{padding:2px 4px;border-radius:5px}.moves button.on{background:rgba(255,255,255,.18)}
+/* tablets held sideways: the board stays put and only the panel beside it scrolls */
+@media(orientation:landscape) and (min-width:700px) and (min-height:500px){
+  #app:has(.game){min-height:0;height:100dvh;padding-bottom:0;display:flex;flex-direction:column;overflow:hidden}
+  #app:has(.game)>header{flex:none}
+  .testbody{flex:1;min-height:0;display:flex;flex-direction:column}
+  #app:has(.game) .game{flex:1;min-height:0;align-items:stretch;padding-top:6px;padding-bottom:0}
+  #app .stage{width:min(calc(100dvh - 96px),60vw);align-self:flex-start}
+  #app.screen-game .stage{width:min(calc(100dvh - 250px),60vw)}
+  #app.screen-review .stage{width:min(calc(100dvh - 160px),60vw)}
+  #app:has(.game) .side{max-height:none;height:100%;padding-bottom:16px}
+}
+.viewing:empty{min-height:0;padding:0}
+@media(orientation:portrait){#app.screen-game .side>.actions{position:sticky;bottom:0;z-index:4;background:#000;padding:6px 0 8px}
+  #app.screen-game .side>.actions .btn{padding:9px 4px;font-size:13px}#app.screen-game{padding-bottom:0}}

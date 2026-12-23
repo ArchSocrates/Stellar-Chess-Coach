@@ -45,11 +45,11 @@ screens.review = (app, game) => {
 
   const boardEl = h('div'), evalFill = h('i'), evalText = h('span');
   const lines = h('div', {class: 'lines'}), more = h('div'), info = h('div', {class: 'bubble'}), summary = h('div', {class: 'summary'}), graph = h('div', {class: 'graph'}), list = h('div', {class: 'moves wrap'});
-  const nav = h('div', {class: 'actions'}, btn('⏮', () => show(0)), btn('◀', () => show(at - 1)), btn('▶', () => show(at + 1)), btn('⏭', () => show(game.sans.length)),
-    btn('▶ Play from here', () => newGame({mode: 'practice', botId: game.botId || 'mira', color: new Chess(fens[at]).turn(), fen: fens[at], title: 'Practice position'})));
+  const nav = h('div', {class: 'movenav'}, btn('⏮', () => show(0)), btn('◀', () => show(at - 1)), btn('▶', () => show(at + 1)), btn('⏭', () => show(game.sans.length)));
+  const play = h('div', {class: 'actions'}, btn('▶ Play from here', () => newGame({mode: 'practice', botId: game.botId || 'mira', color: new Chess(fens[at]).turn(), fen: fens[at], title: 'Practice position'})));
   app.append(header('Game Review'), h('div', {class: 'game'},
-    h('div', {class: 'stage'}, h('div', {class: 'evalbar'}, evalFill, evalText), boardEl),
-    h('div', {class: 'side'}, info, nav, lines, more, graph, list, summary)));
+    h('div', {class: 'stage'}, h('div', {class: 'evalbar'}, evalFill, evalText), boardEl, nav),
+    h('div', {class: 'side'}, info, play, lines, more, graph, list, summary)));
   const board = new Board(boardEl, {orientation: me === 'b' && !both ? 'b' : 'w'});
   board.movable = null;
 

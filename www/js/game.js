@@ -66,12 +66,18 @@ screens.game = app => {
       timed ? h('div', {class: 'clock'}) : g.tc.days && color === me ? h('div', {class: 'clock'}) : null);
   };
   let flipped = friend ? false : me === 'b';
+  let view = null; // ply being looked back at, or null for the live position
+  const viewText = h('span'), navBtn = (label, name, to) => { const b = btn(label, () => look(to())); b.setAttribute('aria-label', name); return b; };
+  const shown = () => view ?? g.sans.length;
+  const first = navBtn('⏮', 'First move', () => 0), prev = navBtn('◀', 'Previous move', () => shown() - 1);
+  const next = navBtn('▶', 'Next move', () => shown() + 1), live = navBtn('⏭', 'Latest move', () => g.sans.length);
+  const history = h('div', {class: 'history'}, h('div', {class: 'viewing'}, viewText), h('div', {class: 'movenav'}, first, prev, next, live));
   let topBar, botBar;
   const stage = h('div', {class: 'stage'});
   function bars() {
     const bottom = flipped ? 'b' : 'w';
     topBar = bar(bottom === 'w' ? 'b' : 'w'); botBar = bar(bottom); topBar.dataset.c = bottom === 'w' ? 'b' : 'w'; botBar.dataset.c = bottom;
-    stage.textContent = ''; stage.append(topBar, boardEl, botBar);
+    stage.textContent = ''; stage.append(topBar, boardEl, botBar, history);
   }
   bars();
   app.append(header(g.title || (guided ? 'Guided Game' : coach ? 'Play Coach' : friend ? 'Pass & Play' : tcLabel(g.tc))),
@@ -80,17 +86,31 @@ screens.game = app => {
 
   const myTurn = () => friend || chess.turn() === me;
   function say(text, extra = [], aloud = coach) { if (aloud) speak(text); msg.textContent = ''; msg.append(h('div', {class: 'avatar'}, coach ? '🧑‍🏫' : friend ? '🤝' : bot.face), h('div', {class: 'text'}, h('button', {class: 'hear', 'aria-label': 'Read aloud', onclick: () => speak(text, true)}, '🔊'), h('p', {}, text), ...extra)); }
+  /** Look back through the game without changing it. */
+  function look(ply) {
+    const was = shown(), to = Math.max(0, Math.min(g.sans.length, ply));
+    view = to === g.sans.length ? null : to;
+    if (to === was + 1) { const all = chess.history({verbose: true}); moveSound(all[to - 1], new Chess(all[to - 1].after)); }
+    paint();
+  }
   function paint(opts = {}) {
-    board.set(chess.fen(), {last, movable: over || pending || !myTurn() ? null : chess.turn(), ...opts});
+    if (view !== null && view >= g.sans.length) view = null;
+    const all = chess.history({verbose: true}), at = shown(), m = all[at - 1];
+    if (view === null) board.set(chess.fen(), {last, movable: over || pending || !myTurn() ? null : chess.turn(), ...opts});
+    else board.set(m ? m.after : g.startFen, {last: m || null, movable: null});
+    viewText.textContent = view === null ? '' : `${m ? `${Math.ceil(at / 2)}${m.color === 'w' ? '.' : '…'} ${m.san}${m.captured ? `, takes a ${NAME[m.captured]}` : ''}` : 'Starting position'} · ${at}/${g.sans.length}. Press ⏭ to play on.`;
+    history.classList.toggle('past', view !== null);
+    first.disabled = prev.disabled = at === 0; next.disabled = live.disabled = view === null;
     for (const b of [topBar, botBar]) {
-      const c = b.dataset.c; b.querySelector('.caps').innerHTML = captured(chess, c);
+      const c = b.dataset.c; b.querySelector('.caps').innerHTML = captured(view === null ? chess : new Chess(m ? m.after : g.startFen), c);
       const cl = b.querySelector('.clock');
       if (cl) { cl.classList.toggle('on', chess.turn() === c && !over); cl.textContent = timed ? clockText(g.times[c]) : `${Math.max(0, Math.ceil((g.deadline - Date.now()) / 36e5))}h left`; }
     }
     opening.textContent = g.startFen.startsWith('rnbqkbnr') ? openingName(g.sans) : '';
     moves.textContent = '';
-    g.sans.forEach((s, i) => { if (i % 2 === 0) moves.append(h('span', {class: 'num'}, `${i / 2 + 1}.`)); moves.append(h('span', {}, s)); });
-    moves.scrollLeft = moves.scrollWidth; moves.scrollTop = moves.scrollHeight;
+    g.sans.forEach((s, i) => { if (i % 2 === 0) moves.append(h('span', {class: 'num'}, `${i / 2 + 1}.`)); moves.append(h('button', {class: i + 1 === shown() ? 'on' : '', onclick: () => look(i + 1)}, s)); });
+    if (view === null) moves.scrollLeft = moves.scrollWidth;
+    else moves.querySelector('.on')?.scrollIntoView({block: 'nearest', inline: 'center'});
     buttons();
   }
   function buttons() {
@@ -111,7 +131,7 @@ screens.game = app => {
   }
   function undo() {
     if (!g.sans.length || thinking) return;
-    unrate(); pending = false; turnId++;
+    view = null; unrate(); pending = false; turnId++;
     let n = friend ? 1 : chess.turn() === me ? 2 : 1;
     while (n-- && g.sans.length) { g.sans.pop(); chess.undo(); }
     last = chess.history({verbose: true}).at(-1) || null; hintStage = 0; feedback = null; prevLoss = 0; save(); paint(); say('Move taken back. Look for checks, captures and threats.', [], !guided);
@@ -119,7 +139,7 @@ screens.game = app => {
   }
   async function hint() {
     if (!myTurn() || over || thinking || pending) return;
-    unrate();
+    view = null; unrate(); paint();
     if (hintStage === 0) {
       say('Let me look…');
       const fen = chess.fen(), r = await analyze({fen, depth: 14});
@@ -136,7 +156,7 @@ screens.game = app => {
   }
   function threats() {
     if (over || pending) return;
-    unrate();
+    view = null; unrate();
     const turn = chess.turn(), mine = hanging(chess, turn), theirs = hanging(chess, turn === 'w' ? 'b' : 'w');
     const marks = {};
     mine.forEach(p => marks[p.square] = 'danger'); theirs.forEach(p => marks[p.square] = 'target');
@@ -179,8 +199,8 @@ screens.game = app => {
     if (BAD.includes(j.cls) && j.cls !== 'inaccuracy') {
       sound.bad();
       say(`${m.san}: ${j.why}`, [tag, h('div', {class: 'row'},
-        btn('Try again', () => { pending = false; g.sans.pop(); chess.undo(); last = chess.history({verbose: true}).at(-1) || null; save(); paint(); say('Good. Take your time and find something better.', [], !guided); guide(); }, 'green'),
-        btn('Show best', () => { board.set(before, {arrows: [parse(j.best)], movable: null}); }),
+        btn('Try again', () => { view = null; pending = false; g.sans.pop(); chess.undo(); last = chess.history({verbose: true}).at(-1) || null; save(); paint(); say('Good. Take your time and find something better.', [], !guided); guide(); }, 'green'),
+        btn('Show best', () => { view = null; board.set(before, {arrows: [parse(j.best)], movable: null}); }),
         btn('Continue', () => { pending = false; prevLoss = j.loss; botTurn(); })), more]);
     } else {
       if (['best', 'brilliant', 'great'].includes(j.cls)) sound.good();
@@ -201,7 +221,7 @@ screens.game = app => {
     say(`${t.phase}. ${t.steps.join('\n')}`, [
       h('p', {class: 'aim'}, t.aim),
       h('div', {class: 'ideas'}, h('b', {}, 'Ideas (tap to see):'), t.ideas.map((x, i) =>
-        h('button', {class: 'idea', onclick: () => { paint({marks: t.marks, arrows: [parse(x.u)]}); speak(`${x.san}. It ${x.text}.`); }},
+        h('button', {class: 'idea', onclick: () => { view = null; paint({marks: t.marks, arrows: [parse(x.u)]}); speak(`${x.san}. It ${x.text}.`); }},
           h('b', {}, `${i ? '' : '★ '}${x.san}`), ` ${x.text}`, h('small', {}, ` Line: ${x.line}`)))),
       before ? h('div', {class: 'prev'}, before.tag, h('p', {}, before.text), before.more) : null
     ], false);

@@ -1,5 +1,6 @@
 // Tiny DOM helpers and screen navigation.
 import {stopVoice} from './voice.js';
+import {S, save} from './store.js';
 import {updateNav} from './glass.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export function h(tag, props = {}, ...kids) {
@@ -37,8 +38,14 @@ export function back() {
   if (stack[0]?.[0] !== 'home' && stack[0]?.[0] !== 'welcome') { go('home'); return true; }
   return false;
 }
+/** Mutes or unmutes the spoken instructions. The 🔊 buttons beside a message still read it on demand. */
+function muteButton() {
+  const paint = () => { b.textContent = S.settings.voice ? '🔊' : '🔇'; b.setAttribute('aria-label', S.settings.voice ? 'Mute voice' : 'Unmute voice'); b.classList.toggle('off', !S.settings.voice); };
+  const b = h('button', {class: 'mute', onclick: () => { S.settings.voice = !S.settings.voice; if (!S.settings.voice) stopVoice(); save(); paint(); }});
+  paint(); return b;
+}
 export const header = (title, right) => h('header', {class: 'top'},
-  h('button', {class: 'back', onclick: () => back(), 'aria-label': 'Back'}, '←'), h('h1', {}, title), h('div', {class: 'right'}, right || ''));
+  h('button', {class: 'back', onclick: () => back(), 'aria-label': 'Back'}, '←'), h('h1', {}, title), h('div', {class: 'right'}, right || '', muteButton()));
 export function modal(title, body, buttons) {
   const m = h('div', {class: 'modal'}, h('div', {class: 'card'}, h('h2', {}, title), body,
     ...buttons.map(([label, fn, cls]) => btn(label, () => { m.remove(); fn && fn(); }, cls))));

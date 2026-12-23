@@ -1,6 +1,6 @@
 {
   "name": "stellar-chess-coach",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Offline chess coach for Android",
   "scripts": {
     "verify": "node tools/verify.mjs",
