@@ -5,6 +5,7 @@ import {h, btn, go, back, replace, screens, header, onLeave} from './ui.js';
 import {Board} from './board.js';
 import {parse, uci, describe} from './coach.js';
 import {LESSONS, CATS, TEST} from './content.js';
+import {TIPS} from './tips.js';
 import {newGame} from './game.js';
 import {sound, moveSound} from './sound.js';
 import {speak} from './voice.js';
@@ -119,9 +120,13 @@ screens.puzzle = async (app, opts) => {
 };
 
 screens.learn = app => {
-  app.append(h('div', {class: 'page'}, h('h2', {}, 'Learn'), CATS.map(cat => [h('h3', {}, cat), h('div', {class: 'lessons'},
+  app.append(h('div', {class: 'page'}, h('h2', {}, 'Learn'), btn('💡 Tips and tricks', () => go('tips'), 'wide'), CATS.map(cat => [h('h3', {}, cat), h('div', {class: 'lessons'},
     LESSONS.filter(l => l.cat === cat).map(l => h('button', {class: 'lesson', onclick: () => go('lesson', l)},
       h('span', {}, l.title), h('small', {}, ['Beginner', 'Easy', 'Intermediate', 'Advanced'][l.level]), h('b', {}, S.lessons[l.id] ? '✓' : '›'))))])));
+};
+screens.tips = app => {
+  app.append(header('Tips and tricks'), h('div', {class: 'page'}, Object.entries(TIPS).map(([name, tips]) =>
+    [h('h3', {}, name), tips.map(t => h('button', {class: 'tip', onclick: () => speak(t, true)}, h('span', {}, t), h('b', {}, '🔊')))])));
 };
 export function recommended() {
   const level = S.ratings.rapid < 500 ? 0 : S.ratings.rapid < 900 ? 1 : S.ratings.rapid < 1400 ? 2 : 3;

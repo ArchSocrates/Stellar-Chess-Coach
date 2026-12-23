@@ -75,9 +75,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF262421);
+        root.setBackgroundColor(0xFF000000);
         web = new WebView(this);
-        web.setBackgroundColor(0xFF262421);
+        web.setBackgroundColor(0xFF000000);
         root.addView(web);
         setContentView(root);
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(

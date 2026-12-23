@@ -2,6 +2,7 @@ import {S, save, reset, today} from './store.js';
 import {h, btn, go, back, refresh, screens, header, modal} from './ui.js';
 import {Board, loadSprite} from './board.js';
 import {speak, stopVoice, voiceAvailable} from './voice.js';
+import {tipOfTheDay} from './tips.js';
 import {initGlass} from './glass.js';
 import {BOTS, botNear} from './bots.js';
 import {newGame, tcLabel, category} from './game.js';
@@ -22,12 +23,14 @@ screens.home = app => {
     cur ? btn(`▶ Resume game (${tcLabel(cur.tc)})`, () => go('game'), 'gold wide') : null,
     h('button', {class: 'btn wide select', onclick: () => go('time')}, `${tcIcon(S.tc)} ${tcLabel(S.tc)}`, h('i', {}, '⌄')),
     btn('Start Game', playBot, 'green wide big'),
+    btn('🧭 Guided Game', () => newGame({mode: 'guided', botId: botNear(S.ratings.rapid - 150).id}), 'wide'),
     btn('🧑‍🏫 Play Coach', () => newGame({mode: 'coach', botId: botNear(S.ratings.rapid).id}), 'wide'),
     btn('🤖 Play Bots', () => go('bots'), 'wide'),
     btn('👥 Play a Friend', () => newGame({mode: 'friend', color: 'w', tc: {...S.tc, days: 0}}), 'wide'),
     btn('🎛 Custom Game', () => go('custom'), 'wide'));
   const main = h('div', {class: 'feed'},
     h('button', {class: 'banner', onclick: () => go('lesson', rec)}, h('b', {}, adv ? 'COACH’S ADVICE' : 'YOUR NEXT LESSON'), h('span', {}, adv ? adv.text : rec.title), h('small', {}, 'Tap to train')),
+    h('button', {class: 'grow tipday', onclick: () => go('tips')}, h('span', {class: 'who'}, h('b', {}, '💡 Tip of the day'), h('small', {}, tipOfTheDay()))),
     h('div', {class: 'cards'},
       h('button', {class: 'card puzzlecard', onclick: () => go('puzzle', {mode: 'rated'})}, h('h3', {}, '🧩 Puzzles'), h('div', {class: 'preview'}, preview), h('div', {class: 'foot'}, h('b', {}, S.ratings.puzzle), h('span', {class: 'btn green'}, 'Solve!'))),
       h('button', {class: 'card', onclick: () => go('puzzle', {mode: 'daily'})}, h('div', {class: 'huge'}, '📅'), h('h3', {}, 'Daily Puzzle'), h('small', {}, today()))),
@@ -80,7 +83,7 @@ screens.custom = app => {
   const sel = (opts, value) => h('select', {}, opts.map(([v, l]) => h('option', {value: v, selected: v === value ? '' : false}, l)));
   const bot = sel(BOTS.map(b => [b.id, `${b.face} ${b.name} (${b.rating})`]), botNear(S.ratings.rapid).id);
   const color = sel([['random', 'Random'], ['w', 'White'], ['b', 'Black']], 'random');
-  const mode = sel([['bot', 'Normal game'], ['coach', 'With live coaching'], ['friend', 'Two players, one device']], 'bot');
+  const mode = sel([['bot', 'Normal game'], ['coach', 'With live coaching'], ['guided', 'Guided, move by move'], ['friend', 'Two players, one device']], 'bot');
   const fen = h('input', {placeholder: 'Optional starting position (FEN)'});
   const err = h('p', {class: 'error'});
   app.append(header('Custom Game'), h('div', {class: 'page narrow'},
@@ -118,7 +121,7 @@ screens.more = app => {
     btn('Retake the skill test', () => go('welcome'), 'wide'),
     btn('Erase all data', () => modal('Erase everything?', h('p', {}, 'Ratings, games and progress will be deleted from this device.'), [['Erase', reset, 'danger'], ['Cancel']]), 'wide'),
     h('h3', {}, 'About'),
-    h('p', {class: 'muted'}, 'Stellar: Chess Coach, version 1.1. Free software under the GNU GPL v3. Engine: Stockfish 18 (GPL v3). Rules: chess.js (BSD-2). Pieces: Cburnett, from Wikimedia Commons (CC BY-SA 3.0). Not affiliated with Chess.com.')));
+    h('p', {class: 'muted'}, 'Stellar: Chess Coach, version 1.2. Free software under the GNU GPL v3. Engine: Stockfish 18 (GPL v3). Rules: chess.js (BSD-2). Pieces: Cburnett, from Wikimedia Commons (CC BY-SA 3.0). Not affiliated with Chess.com.')));
 };
 
 window.appBack = back; // called by the Android back button

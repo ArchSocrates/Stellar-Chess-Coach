@@ -4,7 +4,9 @@ import {h, btn, go, replace, screens, header, onLeave, modal} from './ui.js';
 import {Board, pieceSVG} from './board.js';
 import {analyze, score} from './engine.js';
 import {BOTS, botMove} from './bots.js';
-import {judgeLive, hanging, describe, parse, sanLine, LABELS, NAME, V} from './coach.js';
+import {judgeLive, hanging, describe, parse, sanLine, LABELS, BAD, NAME, V} from './coach.js';
+import {explainToggle} from './explain.js';
+import {guidance} from './guide.js';
 import {openingName} from './content.js';
 import {sound, moveSound} from './sound.js';
 import {speak} from './voice.js';
@@ -45,7 +47,8 @@ screens.game = app => {
   if (!g) { replace('home'); return; }
   const chess = replay(g), friend = g.mode === 'friend', me = g.color;
   const bot = BOTS.find(b => b.id === g.botId);
-  const coach = g.mode === 'coach';
+  const guided = g.mode === 'guided', coach = g.mode === 'coach' || guided;
+  let feedback = null, prevLoss = 0;
   const timed = !!(g.tc.base || g.tc.inc) && !g.tc.days;
   let alive = true, over = false, thinking = false, pending = false, hintStage = 0, hintMove = null, last = null, tick = performance.now(), turnId = 0;
   if (g.sans.length) last = chess.history({verbose: true}).at(-1);
@@ -71,7 +74,7 @@ screens.game = app => {
     stage.textContent = ''; stage.append(topBar, boardEl, botBar);
   }
   bars();
-  app.append(header(g.title || (coach ? 'Play Coach' : friend ? 'Pass & Play' : tcLabel(g.tc))),
+  app.append(header(g.title || (guided ? 'Guided Game' : coach ? 'Play Coach' : friend ? 'Pass & Play' : tcLabel(g.tc))),
     h('div', {class: 'game'}, stage, h('div', {class: 'side'}, opening, msg, moves, actions)));
   const board = new Board(boardEl, {orientation: flipped ? 'b' : 'w', onMove: userMove});
 
@@ -111,8 +114,8 @@ screens.game = app => {
     unrate(); pending = false; turnId++;
     let n = friend ? 1 : chess.turn() === me ? 2 : 1;
     while (n-- && g.sans.length) { g.sans.pop(); chess.undo(); }
-    last = chess.history({verbose: true}).at(-1) || null; hintStage = 0; save(); paint(); say('Move taken back. Look for checks, captures and threats.');
-    if (!friend && chess.turn() !== me) botTurn();
+    last = chess.history({verbose: true}).at(-1) || null; hintStage = 0; feedback = null; prevLoss = 0; save(); paint(); say('Move taken back. Look for checks, captures and threats.', [], !guided);
+    if (!friend && chess.turn() !== me) botTurn(); else guide();
   }
   async function hint() {
     if (!myTurn() || over || thinking || pending) return;
@@ -165,28 +168,49 @@ screens.game = app => {
     if (checkEnd()) return;
     if (friend) return;
     if (!coach) return botTurn();
-    pending = true; const id = ++turnId; paint(); say('Thinking about your move…');
+    pending = true; const id = ++turnId; paint(); say('Thinking about your move…', [], false);
     let j;
-    try { j = await judgeLive(before, {from: m.from, to: m.to, promotion: m.promotion}, history); }
+    try { j = await judgeLive(before, {from: m.from, to: m.to, promotion: m.promotion}, history, 13, prevLoss); }
     catch { if (id !== turnId) return; pending = false; return botTurn(); }
     if (!alive || over || id !== turnId) return;
     const [icon, label] = LABELS[j.cls];
     const tag = h('span', {class: 'tag ' + j.cls}, `${icon} ${label}`);
-    if (j.cls === 'blunder' || j.cls === 'mistake') {
+    const more = explainToggle(j.explain);
+    if (BAD.includes(j.cls) && j.cls !== 'inaccuracy') {
       sound.bad();
       say(`${m.san}: ${j.why}`, [tag, h('div', {class: 'row'},
-        btn('Try again', () => { pending = false; g.sans.pop(); chess.undo(); last = chess.history({verbose: true}).at(-1) || null; save(); paint(); say('Good. Take your time and find something better.'); }, 'green'),
+        btn('Try again', () => { pending = false; g.sans.pop(); chess.undo(); last = chess.history({verbose: true}).at(-1) || null; save(); paint(); say('Good. Take your time and find something better.', [], !guided); guide(); }, 'green'),
         btn('Show best', () => { board.set(before, {arrows: [parse(j.best)], movable: null}); }),
-        btn('Continue', () => { pending = false; botTurn(); }))]);
+        btn('Continue', () => { pending = false; prevLoss = j.loss; botTurn(); })), more]);
     } else {
-      if (j.cls === 'best' || j.cls === 'brilliant') sound.good();
-      pending = false; say(`${m.san}: ${j.why}`, [tag]); botTurn(true);
+      if (['best', 'brilliant', 'great'].includes(j.cls)) sound.good();
+      pending = false; prevLoss = j.loss;
+      feedback = {text: `${m.san} was ${label.toLowerCase()}. ${j.why}`, tag, more};
+      say(`${m.san}: ${j.why}`, [tag, more], !guided); botTurn(true);
     }
+  }
+  /** Guided games: talk the player through the position before they move. */
+  async function guide() {
+    if (!guided || over || !alive || !myTurn()) return;
+    const fen = chess.fen(), id = turnId;
+    let t;
+    try { t = await guidance(fen, chess.history({verbose: true})); } catch { return; }
+    if (!alive || over || pending || id !== turnId || chess.fen() !== fen) return;
+    const before = feedback; feedback = null;
+    paint({marks: t.marks, arrows: [t.arrow]});
+    say(`${t.phase}. ${t.steps.join('\n')}`, [
+      h('p', {class: 'aim'}, t.aim),
+      h('div', {class: 'ideas'}, h('b', {}, 'Ideas (tap to see):'), t.ideas.map((x, i) =>
+        h('button', {class: 'idea', onclick: () => { paint({marks: t.marks, arrows: [parse(x.u)]}); speak(`${x.san}. It ${x.text}.`); }},
+          h('b', {}, `${i ? '' : '★ '}${x.san}`), ` ${x.text}`, h('small', {}, ` Line: ${x.line}`)))),
+      before ? h('div', {class: 'prev'}, before.tag, h('p', {}, before.text), before.more) : null
+    ], false);
+    speak((before ? before.text + ' ' : '') + t.speech);
   }
   async function botTurn(keepMessage) {
     if (over || !alive) return;
     thinking = true; paint({movable: null});
-    if (!keepMessage) say(g.sans.length ? 'Thinking…' : bot.say);
+    if (!keepMessage) say(g.sans.length ? 'Thinking…' : bot.say, [], false);
     const fen = chess.fen(), started = performance.now();
     let mv;
     try { mv = await botMove(fen, bot, timed ? g.times[chess.turn()] : Infinity); }
@@ -197,6 +221,7 @@ screens.game = app => {
     thinking = false;
     const {m} = apply(mv); paint();
     if (checkEnd()) return;
+    if (guided) return guide();
     if (!keepMessage) {
       if (coach) say(`${bot.name} played ${m.san}. It ${describe(fen, m.from + m.to + (m.promotion || '')).replace(/your (position|)/g, (s, a) => a ? 'its position' : 'its ')}. What is it threatening?`);
       else say(chess.inCheck() ? 'Check!' : `${m.san}. Your move.`);
@@ -238,8 +263,9 @@ screens.game = app => {
   }, 100);
 
   paint();
-  if (coach) say(g.sans.length ? 'Welcome back. Your move.' : 'I will comment on every move you make. Ask for a Hint or check Threats whenever you like.');
+  if (guided) say('I will talk you through every move. First I look at their threat, then your safety, then ideas.', [], !g.sans.length && me === 'b');
+  else if (coach) say(g.sans.length ? 'Welcome back. Your move.' : 'I will comment on every move you make. Ask for a Hint or check Threats whenever you like.');
   else if (friend) say('Pass the device after each move.');
   else say(g.sans.length ? 'Game resumed.' : bot.say);
-  if (!checkEnd() && !friend && chess.turn() !== me) botTurn(!g.sans.length);
+  if (!checkEnd()) { if (!friend && chess.turn() !== me) botTurn(!g.sans.length); else guide(); }
 };

@@ -124,6 +124,10 @@ export class Board {
       }
       h += '</svg>';
     }
+    if (this.badge) {
+      const [x, y] = this.xy(this.badge.sq);
+      h += `<i class="badge onboard ${this.badge.cls}" style="left:${Math.min(94, x * 12.5 + 8.5)}%;top:${Math.max(0, y * 12.5 - 2)}%">${this.badge.icon}</i>`;
+    }
     this.el.innerHTML = h;
     if (this.slide && this.last) {
       this.slide = false;
