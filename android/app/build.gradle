@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+def keys = new Properties()
+def keyFile = rootProject.file('keystore.properties')
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace 'com.stellar.chesscoach'
+    compileSdk 37
+    defaultConfig {
+        applicationId 'com.stellar.chesscoach'
+        minSdk 35
+        targetSdk 37
+        versionCode 1
+        versionName '1.0'
+    }
+    // The web app in ../../www is packaged as the APK's assets.
+    sourceSets.main.assets.srcDirs = ['../../www']
+    signingConfigs {
+        if (keyFile.exists()) release {
+            storeFile file(keys.storeFile)
+            storePassword keys.storePassword
+            keyAlias keys.keyAlias
+            keyPassword keys.keyPassword
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keyFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+}

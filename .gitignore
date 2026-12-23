@@ -1,0 +1,10 @@
+node_modules/
+*.jsonl
+*.log
+tools/shots/
+android/build/
+android/app/build/
+android/.gradle/
+android/local.properties
+*.jks
+keystore.properties

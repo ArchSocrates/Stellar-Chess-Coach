@@ -1,0 +1,16 @@
+{
+  "name": "stellar-chess-coach",
+  "version": "1.0.0",
+  "description": "Offline chess coach for Android",
+  "scripts": {
+    "verify": "node tools/verify.mjs",
+    "serve": "python3 -m http.server 8765 -d www"
+  },
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "cm-chessboard": "^8.15.8",
+    "stockfish": "^18.0.8"
+  },
+  "private": true
+}
