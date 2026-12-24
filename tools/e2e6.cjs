@@ -9,6 +9,7 @@ const out = process.env.OUT;
   const p = await b.newPage({viewport: {width: 393, height: 873}, deviceScaleFactor: 1});
   p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
   const tap = t => p.getByRole('button', {name: t}).first().click();
+  const unrated = async () => { const u = p.locator('.modal').getByRole('button', {name: 'Unrated', exact: true}); if (await u.count()) await u.click(); };
   const sq = async s => { const bb = await p.locator('.stage .board').boundingBox();
     const flip = await p.evaluate(() => document.querySelector('.stage .board .sq').dataset.sq === 'h1');
     let x = s.charCodeAt(0) - 97, y = 8 - +s[1]; if (flip) { x = 7 - x; y = 7 - y; }

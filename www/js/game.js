@@ -17,16 +17,36 @@ export const tcLabel = tc => tc.days ? `${tc.days} day${tc.days > 1 ? 's' : ''}`
 const clockText = ms => { if (ms < 0) ms = 0; const s = ms / 1000;
   return s < 20 ? s.toFixed(1) : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
 
+export const ratingType = tc => category(tc) || 'rapid'; // games without a clock count as rapid
 export function newGame({mode, botId, color = 'random', tc = {base: 0, inc: 0, days: 0}, fen, title}) {
   if (color === 'random') color = Math.random() < .5 ? 'w' : 'b';
-  const start = () => {
-    S.current = {mode, botId, color, tc, title, startFen: fen || new Chess().fen(), sans: [],
+  const start = (rated, side = color) => {
+    forfeit();
+    S.current = {mode, botId, color: side, tc, title, startFen: fen || new Chess().fen(), sans: [],
       times: {w: (tc.base || tc.inc) * 1000, b: (tc.base || tc.inc) * 1000},
-      rated: mode === 'bot' && !fen && !!category(tc), deadline: tc.days ? Date.now() + tc.days * 864e5 : 0, date: Date.now()};
+      rated, deadline: tc.days ? Date.now() + tc.days * 864e5 : 0, date: Date.now()};
     save(); sound.start(); go('game');
   };
-  if (S.current?.sans.length > 1) modal('Start a new game?', h('p', {}, 'Your unfinished game will be discarded.'), [['Start new game', start, 'green'], ['Resume old game', () => go('game')]]);
-  else start();
+  // A game from a set position (practice, lessons, a typed position) is never rated.
+  const choose = () => {
+    if (fen) return start(false);
+    const cat = ratingType(tc), info = `Your ${cat} rating is ${S.ratings[cat]}. A rated game changes it, and has no hints, undo or coach help.`;
+    modal('Rated or unrated?', h('p', {}, info + (mode === 'friend' ? ' Your friend is counted as having the same rating.' : '')),
+      mode === 'friend' ? [['Rated, I play White', () => start(true, 'w'), 'green'], ['Rated, I play Black', () => start(true, 'b'), 'green'], ['Unrated', () => start(false)]]
+        : [['Rated', () => start(true), 'green'], ['Unrated', () => start(false)]]);
+  };
+  const old = S.current;
+  if (old?.sans.length > 1) modal('Start a new game?', h('p', {}, old.rated ? 'Your unfinished rated game will count as a loss.' : 'Your unfinished game will be discarded.'), [['Start new game', choose, 'green'], ['Resume old game', () => go('game')]]);
+  else choose();
+}
+/** Walking away from a rated game in progress loses it, or ratings would only ever go up. */
+function forfeit() {
+  const g = S.current;
+  if (!g?.rated || g.sans.length < 2) return;
+  const cat = ratingType(g.tc), mine = S.ratings[cat];
+  updateRating(cat, BOTS.find(b => b.id === g.botId && g.mode !== 'friend')?.rating ?? mine, 0);
+  S.games.unshift({id: g.date, date: Date.now(), mode: g.mode, botId: g.botId, color: g.color, tc: g.tc, startFen: g.startFen, sans: g.sans, result: g.color === 'w' ? '0-1' : '1-0', reason: 'abandoned', rated: true, myRating: mine});
+  S.current = null; save();
 }
 function replay(g) {
   const c = new Chess(g.startFen);
@@ -47,7 +67,7 @@ screens.game = app => {
   if (!g) { replace('home'); return; }
   const chess = replay(g), friend = g.mode === 'friend', me = g.color;
   const bot = BOTS.find(b => b.id === g.botId);
-  const guided = g.mode === 'guided', coach = g.mode === 'coach' || guided;
+  const guided = !g.rated && g.mode === 'guided', coach = !g.rated && (g.mode === 'coach' || guided);
   let feedback = null, prevLoss = 0;
   const timed = !!(g.tc.base || g.tc.inc) && !g.tc.days;
   let alive = true, over = false, thinking = false, pending = false, hintStage = 0, hintMove = null, last = null, tick = performance.now(), turnId = 0;
@@ -60,7 +80,7 @@ screens.game = app => {
   const opening = h('div', {class: 'opening'});
   const bar = color => {
     const isBot = !friend && color !== me;
-    const name = friend ? (color === 'w' ? 'White' : 'Black') : isBot ? `${bot.name} (${bot.rating})` : `${S.name} (${S.ratings[category(g.tc)] || S.ratings.rapid})`;
+    const name = friend ? (color === 'w' ? 'White' : 'Black') : isBot ? `${bot.name} (${bot.rating})` : `${S.name} (${S.ratings[ratingType(g.tc)]})`;
     return h('div', {class: 'pbar'}, h('div', {class: 'avatar'}, isBot ? bot.face : friend ? (color === 'w' ? '⚪' : '⚫') : '🧑'),
       h('div', {class: 'who'}, h('b', {}, name), h('span', {class: 'caps'})),
       timed ? h('div', {class: 'clock'}) : g.tc.days && color === me ? h('div', {class: 'clock'}) : null);
@@ -80,7 +100,7 @@ screens.game = app => {
     stage.textContent = ''; stage.append(topBar, boardEl, botBar, history);
   }
   bars();
-  app.append(header(g.title || (guided ? 'Guided Game' : coach ? 'Play Coach' : friend ? 'Pass & Play' : tcLabel(g.tc))),
+  app.append(header((g.rated ? 'Rated · ' : '') + (g.title || (guided ? 'Guided Game' : coach ? 'Play Coach' : friend ? 'Pass & Play' : tcLabel(g.tc)))),
     h('div', {class: 'game'}, stage, h('div', {class: 'side'}, opening, msg, moves, actions)));
   const board = new Board(boardEl, {orientation: flipped ? 'b' : 'w', onMove: userMove});
 
@@ -116,14 +136,13 @@ screens.game = app => {
   function buttons() {
     actions.textContent = '';
     if (over) return;
-    actions.append(
+    actions.append(...[
       btn(g.sans.length < 2 ? '✕ Abort' : '⚑ Resign', resign),
-      btn('↶ Undo', undo),
-      friend ? null : btn('💡 Hint', hint),
-      friend ? null : btn('⚠ Threats', threats),
-      btn('⇅ Flip', () => { flipped = !flipped; board.orientation = flipped ? 'b' : 'w'; bars(); paint(); }));
+      g.rated ? null : btn('↶ Undo', undo),
+      friend || g.rated ? null : btn('💡 Hint', hint),
+      friend || g.rated ? null : btn('⚠ Threats', threats),
+      btn('⇅ Flip', () => { flipped = !flipped; board.orientation = flipped ? 'b' : 'w'; bars(); paint(); })].filter(Boolean));
   }
-  const unrate = () => { if (g.rated) { g.rated = false; save(); } };
 
   function resign() {
     if (g.sans.length < 2) { S.current = null; save(); over = true; replace('home'); return; }
@@ -131,7 +150,7 @@ screens.game = app => {
   }
   function undo() {
     if (!g.sans.length || thinking) return;
-    view = null; unrate(); pending = false; turnId++;
+    view = null; pending = false; turnId++;
     let n = friend ? 1 : chess.turn() === me ? 2 : 1;
     while (n-- && g.sans.length) { g.sans.pop(); chess.undo(); }
     last = chess.history({verbose: true}).at(-1) || null; hintStage = 0; feedback = null; prevLoss = 0; save(); paint(); say('Move taken back. Look for checks, captures and threats.', [], !guided);
@@ -139,7 +158,7 @@ screens.game = app => {
   }
   async function hint() {
     if (!myTurn() || over || thinking || pending) return;
-    view = null; unrate(); paint();
+    view = null; paint();
     if (hintStage === 0) {
       say('Let me look…');
       const fen = chess.fen(), r = await analyze({fen, depth: 14});
@@ -156,7 +175,7 @@ screens.game = app => {
   }
   function threats() {
     if (over || pending) return;
-    view = null; unrate();
+    view = null;
     const turn = chess.turn(), mine = hanging(chess, turn), theirs = hanging(chess, turn === 'w' ? 'b' : 'w');
     const marks = {};
     mine.forEach(p => marks[p.square] = 'danger'); theirs.forEach(p => marks[p.square] = 'target');
@@ -252,9 +271,9 @@ screens.game = app => {
     over = true; pending = false;
     const myResult = result === '1/2-1/2' ? .5 : (result === '1-0') === (me === 'w') ? 1 : 0;
     (friend ? (myResult === .5 ? sound.draw : sound.win) : myResult === 1 ? sound.win : myResult === 0 ? sound.lose : sound.draw)();
-    const cat = category(g.tc);
-    const delta = g.rated && cat ? updateRating(cat, bot.rating, myResult) : null;
-    const rec = {id: g.date, date: Date.now(), mode: g.mode, botId: g.botId, color: me, tc: g.tc, startFen: g.startFen, sans: g.sans, result, reason};
+    const cat = ratingType(g.tc), mine = S.ratings[cat];
+    const delta = g.rated ? updateRating(cat, friend ? mine : bot.rating, myResult) : null;
+    const rec = {id: g.date, date: Date.now(), mode: g.mode, botId: g.botId, color: me, tc: g.tc, startFen: g.startFen, sans: g.sans, result, reason, rated: !!g.rated, myRating: mine};
     if (g.sans.length) S.games.unshift(rec);
     S.games = S.games.slice(0, 300); S.current = null; save();
     paint();

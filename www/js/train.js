@@ -269,6 +269,7 @@ screens.welcome = app => {
   speak('Welcome to Stellar. First, a short test so your coach can match the lessons and opponents to you. How much chess have you played?');
   app.append(h('div', {class: 'page narrow'}, h('div', {class: 'logo big', html: '<img src="logo.svg" alt="">'}), h('h2', {}, 'Stellar: Chess Coach'),
     h('p', {}, 'First, a short test (about 3 minutes) so your coach can match the lessons and opponents to you.'), name,
+    btn('I know my Chess.com rating', () => { S.name = name.value.trim() || 'Player'; save(); go('myRating', {first: true}); }, 'green wide'),
     h('h3', {}, 'How much chess have you played?'),
     btn('I am new to chess', () => start(300), 'wide'), btn('I know the rules and play sometimes', () => start(600), 'wide'),
     btn('I play often', () => start(950), 'wide'), btn('I am a club player', () => start(1350), 'wide'),
@@ -304,12 +305,12 @@ screens.test = (app, startRating) => {
   }
   function result() {
     const r = Math.round(est / 10) * 10;
-    for (const k of Object.keys(S.ratings)) S.ratings[k] = r;
+    if (!S.manual) for (const k of Object.keys(S.ratings)) S.ratings[k] = r; // a rating you typed in stays
     S.placed = true; S.level = r; save();
     const rec = recommended();
     sound.win(); speak(`Your starting level is ${levelName(r)}. Your coach suggests starting with ${rec.title}.`);
     body.textContent = ''; count.textContent = '';
-    body.append(h('div', {class: 'page narrow center'}, h('h2', {}, levelName(r)), h('div', {class: 'hero'}, h('b', {}, r), h('span', {}, 'starting rating')),
+    body.append(h('div', {class: 'page narrow center'}, h('h2', {}, levelName(r)), h('div', {class: 'hero'}, h('b', {}, r), h('span', {}, S.manual ? 'test estimate (your typed rating is kept)' : 'starting rating')),
       h('p', {}, `You answered ${right} of ${TOTAL} correctly. This is an estimate; it will adjust as you play.`),
       h('p', {}, `Your coach suggests starting with “${rec.title}”.`),
       btn('Start that lesson', () => { go('home'); go('lesson', rec); }, 'green wide'), btn('Go to home', () => go('home'), 'wide')));

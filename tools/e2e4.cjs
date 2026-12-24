@@ -6,6 +6,7 @@ const out = process.env.OUT;
   const p = await b.newPage({viewport: {width: 393, height: 873}, deviceScaleFactor: 2});
   p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
   const tap = t => p.getByRole('button', {name: t}).first().click();
+  const unrated = async () => { const u = p.locator('.modal').getByRole('button', {name: 'Unrated', exact: true}); if (await u.count()) await u.click(); };
   const sq = async s => { const bb = await p.locator('.stage .board').boundingBox();
     const flip = await p.evaluate(() => document.querySelector('.stage .board .sq').dataset.sq === 'h1');
     let x = s.charCodeAt(0) - 97, y = 8 - +s[1]; if (flip) { x = 7 - x; y = 7 - y; }
@@ -13,7 +14,7 @@ const out = process.env.OUT;
   const text = async s => (await p.locator(s).first().innerText()).replace(/\n+/g, ' / ');
   await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(500); await tap('Skip the test'); await p.waitForTimeout(800);
   await p.screenshot({path: out + '/h1.png'});
-  await tap(/Guided Game/); await p.waitForTimeout(4000);
+  await tap(/Guided Game/); await unrated(); await p.waitForTimeout(4000);
   console.log('GUIDE:', await text('.bubble'));
   await p.screenshot({path: out + '/h2.png'});
   // hang a piece on purpose: queen or bishop into a pawn

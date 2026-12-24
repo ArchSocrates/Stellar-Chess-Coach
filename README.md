@@ -4,7 +4,7 @@ An offline Android chess coach for phones (including Poco) and tablets (includin
 
 ## Install
 
-1. Open the **Releases** page and download `Stellar-v1.4.apk` on your device.
+1. Open the **Releases** page and download `Stellar-v1.5.apk` on your device.
 2. Open the file. When Android asks, allow your browser or file manager to install apps (on HyperOS: *Allow from this source*).
 
 Requires Android 15, 16 or 17.
@@ -13,7 +13,8 @@ Requires Android 15, 16 or 17.
 
 - **Guided games**, where the coach talks you through each move, full move explanations, and tips and tricks.
 - **Liquid glass design**, original sound effects and spoken instructions (uses your device's text-to-speech voice).
-- **Skill test** on first launch that sets your starting rating and first lesson.
+- **Your own rating**: type your Chess.com rating, or take the skill test.
+- **Rated or unrated** choice before each game; rated games move your rating and have no hints, undo or coach help.
 - **Unlimited games** against 12 bots (about 250 to 3000), with bullet, blitz, rapid, daily, custom and untimed controls, or two players on one device.
 - **Live coach**: rates each move, explains mistakes, offers retry, hints and a threat highlighter.
 - **Game review**: accuracy, evaluation graph, better moves, and your mistakes turned into puzzles.

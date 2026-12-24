@@ -34,7 +34,7 @@ screens.home = app => {
     h('div', {class: 'cards'},
       h('button', {class: 'card puzzlecard', onclick: () => go('puzzle', {mode: 'rated'})}, h('h3', {}, '🧩 Puzzles'), h('div', {class: 'preview'}, preview), h('div', {class: 'foot'}, h('b', {}, S.ratings.puzzle), h('span', {class: 'btn green'}, 'Solve!'))),
       h('button', {class: 'card', onclick: () => go('puzzle', {mode: 'daily'})}, h('div', {class: 'huge'}, '📅'), h('h3', {}, 'Daily Puzzle'), h('small', {}, today()))),
-    h('div', {class: 'sect'}, h('h3', {}, 'Ratings'), btn('View all', () => go('more'), 'link')),
+    h('div', {class: 'sect'}, h('h3', {}, 'Ratings'), btn('✏ Edit', () => go('myRating'), 'link')),
     h('div', {class: 'ratings'}, ['daily', 'rapid', 'blitz', 'bullet'].map(k => h('div', {}, h('b', {}, ICON[k]), h('strong', {}, S.ratings[k]), h('small', {}, k[0].toUpperCase() + k.slice(1))))),
     h('div', {class: 'sect'}, h('h3', {}, `Game History (${S.games.length})`), btn('View all', () => go('history'), 'link')),
     S.games.length ? S.games.slice(0, 6).map(gameRow) : h('p', {class: 'muted'}, 'No games yet. Press Start Game.'));
@@ -97,6 +97,27 @@ screens.custom = app => {
     }, 'green wide big')));
 };
 
+/** Enter your real rating (for example from Chess.com) in place of the app's guess. */
+screens.myRating = (app, opts = {}) => {
+  const TYPES = [['rapid', 'Rapid'], ['blitz', 'Blitz'], ['bullet', 'Bullet'], ['daily', 'Daily'], ['puzzle', 'Puzzles']];
+  const field = value => h('input', {inputmode: 'numeric', maxlength: 4, value, placeholder: 'e.g. 500'});
+  const all = field(''), each = Object.fromEntries(TYPES.map(([k]) => [k, field(opts.first ? '' : S.ratings[k])]));
+  all.oninput = () => Object.values(each).forEach(i => i.value = all.value);
+  const err = h('p', {class: 'error'});
+  app.append(header('My rating'), h('div', {class: 'page narrow'},
+    h('p', {}, 'Type your Chess.com rating. Rated games in Stellar start from it and move it up or down.'),
+    h('label', {}, 'One rating for everything', all), h('h3', {}, 'Or set each one'), TYPES.map(([k, l]) => h('label', {}, l, each[k])), err,
+    btn('Save', () => {
+      const values = TYPES.map(([k]) => [k, each[k].value.trim()]).filter(([, v]) => v !== '');
+      if (!values.length || values.some(([, v]) => !/^\d+$/.test(v) || +v < 100 || +v > 3500)) { err.textContent = 'Enter a number from 100 to 3500.'; return; }
+      const typed = all.value.trim();
+      for (const [k] of TYPES) if (opts.first && typed && !each[k].value.trim()) S.ratings[k] = +typed;
+      // A known rating needs only small steps afterwards.
+      for (const [k, v] of values) if (+v !== S.ratings[k] || opts.first) { S.ratings[k] = +v; S.counts[k] = Math.max(S.counts[k], 15); }
+      S.manual = true; S.placed = true; save(); opts.first ? go('home') : back();
+    }, 'green wide big')));
+};
+
 screens.more = app => {
   const games = S.games.filter(g => g.mode !== 'friend');
   const w = games.filter(g => g.result !== '1/2-1/2' && (g.result === '1-0') === (g.color === 'w')).length;
@@ -107,6 +128,7 @@ screens.more = app => {
   app.append(h('div', {class: 'page'},
     h('h2', {}, S.name), h('p', {class: 'muted'}, 'All data is stored only on this device.'),
     h('div', {class: 'ratings'}, Object.entries(S.ratings).map(([k, v]) => h('div', {}, h('b', {}, ICON[k]), h('strong', {}, v), h('small', {}, k)))),
+    btn('✏ Set my Chess.com rating', () => go('myRating'), 'green wide'),
     h('h3', {}, 'Statistics'),
     h('p', {}, `Games ${games.length} · Won ${w} · Lost ${games.length - w - d} · Drawn ${d}`),
     h('p', {}, `Average accuracy ${reviewed.length ? Math.round(reviewed.reduce((s, g) => s + g.accuracy, 0) / reviewed.length) + '%' : '–'} · Puzzles solved ${S.solved.length} · Lessons ${Object.keys(S.lessons).length}`),
@@ -121,7 +143,7 @@ screens.more = app => {
     btn('Retake the skill test', () => go('welcome'), 'wide'),
     btn('Erase all data', () => modal('Erase everything?', h('p', {}, 'Ratings, games and progress will be deleted from this device.'), [['Erase', reset, 'danger'], ['Cancel']]), 'wide'),
     h('h3', {}, 'About'),
-    h('p', {class: 'muted'}, 'Stellar: Chess Coach, version 1.4. Free software under the GNU GPL v3. Engine: Stockfish 18 (GPL v3). Rules: chess.js (BSD-2). Pieces: Cburnett, from Wikimedia Commons (CC BY-SA 3.0). Course: J. R. Capablanca, Chess Fundamentals (1921, public domain), from the Project Gutenberg transcription. Not affiliated with Chess.com.')));
+    h('p', {class: 'muted'}, 'Stellar: Chess Coach, version 1.5. Free software under the GNU GPL v3. Engine: Stockfish 18 (GPL v3). Rules: chess.js (BSD-2). Pieces: Cburnett, from Wikimedia Commons (CC BY-SA 3.0). Course: J. R. Capablanca, Chess Fundamentals (1921, public domain), from the Project Gutenberg transcription. Not affiliated with Chess.com.')));
 };
 
 window.appBack = back; // called by the Android back button

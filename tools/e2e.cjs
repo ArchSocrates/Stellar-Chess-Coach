@@ -7,6 +7,7 @@ process.on('unhandledRejection', e => { console.log(e.message); process.exit(1);
   p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
   const shot = n => p.screenshot({path: `tools/shots/${n}.png`});
   const tap = t => p.getByRole('button', {name: t}).first().click();
+  const unrated = async () => { const u = p.locator('.modal').getByRole('button', {name: 'Unrated', exact: true}); if (await u.count()) await u.click(); };
   const sq = async s => { const bb = await p.locator('.screen-game .board, .screen-puzzle .board, .screen-lesson .board, .screen-test .board').first().boundingBox();
     const flip = await p.evaluate(() => document.querySelector('.stage .board .sq').dataset.sq === 'h1');
     let x = s.charCodeAt(0) - 97, y = 8 - +s[1]; if (flip) { x = 7 - x; y = 7 - y; }
@@ -15,7 +16,7 @@ process.on('unhandledRejection', e => { console.log(e.message); process.exit(1);
   await tap('I know the rules');
   for (let i = 0; i < 12; i++) { await p.waitForTimeout(700); if (i === 0) await shot('02-test'); await tap(/I don.t know/); }
   await p.waitForTimeout(700); await shot('03-result'); await tap('Go to home'); await p.waitForTimeout(1200); await shot('04-home');
-  await tap(/Play Coach/); await p.waitForTimeout(1500);
+  await tap(/Play Coach/); await unrated(); await p.waitForTimeout(1500);
   const color = await p.evaluate(() => JSON.parse(localStorage['stellar.v1']).current.color);
   for (const mv of color === 'w' ? ['e2e4', 'd1h5'] : ['e7e5', 'd8h4']) { await p.waitForTimeout(2500); await sq(mv.slice(0, 2)); await sq(mv.slice(2)); await p.waitForTimeout(3500);
     if (await p.getByRole('button', {name: 'Continue'}).count()) await tap('Continue'); }
@@ -31,7 +32,7 @@ process.on('unhandledRejection', e => { console.log(e.message); process.exit(1);
   await shot('11-lesson');
   await p.locator('.screen-lesson .back').click(); await p.locator('#nav button', {hasText: 'Home'}).click();
   await p.locator('.select').click(); await tap(/More time controls/); await shot('12-time'); await tap('3 min'); 
-  await tap('Start Game'); if (await p.locator('.modal').count()) await tap('Start new game'); await p.waitForTimeout(2500); await shot('13-timed');
+  await tap('Start Game'); if (await p.getByRole('button', {name: 'Start new game'}).count()) await tap('Start new game'); await unrated(); await p.waitForTimeout(2500); await shot('13-timed');
   await p.locator('.screen-game .back').click(); await p.locator('#nav button', {hasText: 'More'}).click(); await shot('14-more');
   await p.locator('#nav button', {hasText: 'Home'}).click(); await tap(/Play Bots/); await shot('15-bots');
   for (const [n, w, h] of [['pad-portrait', 1000, 1500], ['pad-landscape', 1500, 1000]]) {

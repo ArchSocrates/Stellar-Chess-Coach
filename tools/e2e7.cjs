@@ -8,7 +8,8 @@ const out = process.env.OUT;
     const p = await b.newPage({viewport: {width, height}});
     p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
     const tap = t => p.getByRole('button', {name: t}).first().click();
-    const sq = async s => { const bb = await p.locator('.stage .board').boundingBox();
+    const unrated = async () => { const u = p.locator('.modal').getByRole('button', {name: 'Unrated', exact: true}); if (await u.count()) await u.click(); };
+  const sq = async s => { const bb = await p.locator('.stage .board').boundingBox();
       const flip = await p.evaluate(() => document.querySelector('.stage .board .sq').dataset.sq === 'h1');
       let x = s.charCodeAt(0) - 97, y = 8 - +s[1]; if (flip) { x = 7 - x; y = 7 - y; }
       await p.mouse.click(bb.x + (x + .5) * bb.width / 8, bb.y + (y + .5) * bb.width / 8); };
@@ -24,7 +25,7 @@ const out = process.env.OUT;
     });
     await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(500); await tap('Skip the test'); await p.waitForTimeout(500);
     await p.evaluate(() => go => 0);
-    await tap(/Play Coach/); await p.waitForTimeout(3000);
+    await tap(/Play Coach/); await unrated(); await p.waitForTimeout(3000);
     const color = await p.evaluate(() => JSON.parse(localStorage['stellar.v1']).current.color);
     for (const [from, to] of color === 'w' ? [['e2', 'e4'], ['b1', 'c3']] : [['e7', 'e6'], ['b8', 'c6']]) {
       await sq(from); await sq(to); await p.waitForTimeout(5000);

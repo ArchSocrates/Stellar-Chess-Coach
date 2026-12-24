@@ -17,7 +17,7 @@ export function gameRow(g) {
   const bot = BOTS.find(b => b.id === g.botId);
   return h('button', {class: 'grow', onclick: () => go('review', g)},
     h('span', {class: 'avatar'}, bot?.face || '🤝'),
-    h('span', {class: 'who'}, h('b', {}, gameName(g)), h('small', {}, `${tcLabel(g.tc)} · ${new Date(g.date).toLocaleDateString()} · ${Math.ceil(g.sans.length / 2)} moves`)),
+    h('span', {class: 'who'}, h('b', {}, gameName(g)), h('small', {}, `${g.rated ? 'Rated · ' : ''}${tcLabel(g.tc)} · ${new Date(g.date).toLocaleDateString()} · ${Math.ceil(g.sans.length / 2)} moves`)),
     g.accuracy != null ? h('span', {class: 'acc'}, g.accuracy + '%') : h('span', {class: 'acc muted'}, 'Review'),
     h('span', {class: 'res ' + (won === null ? 'draw' : won ? 'win' : 'loss')}, won === null ? '=' : won ? '+' : '−'));
 }
@@ -98,12 +98,16 @@ screens.review = (app, game) => {
       (phases[verbose[i].color][p] ||= []).push(j.cls === 'book' ? 100 : moveAccuracy(j.loss));
     });
     const grade = a => !a ? '–' : `${Math.round(a.reduce((x, y) => x + y, 0) / a.length)}%`;
-    // A rough guide only: maps accuracy onto a rating scale.
-    const rating = (a, n) => {
+    // A rough guide only: starts from the player's own rating and moves it by how much better
+    // or worse than usual for that rating this game was played.
+    const mine = game.myRating || S.ratings.rapid, theirs = both ? mine : BOTS.find(b => b.id === game.botId)?.rating || mine;
+    const usual = r => { const pts = [[100, 60], [500, 72], [1000, 77], [1500, 82], [2000, 87], [2500, 92], [3000, 95]];
+      const k = Math.max(1, pts.findIndex(p => p[0] >= r)), [x0, y0] = pts[k - 1] || pts.at(-2), [x1, y1] = pts[k] || pts.at(-1);
+      return y0 + (y1 - y0) * (Math.min(3000, Math.max(100, r)) - x0) / (x1 - x0); };
+    const rating = (a, n, c) => {
       if (n < 8) return '–';
-      const pts = [[0, 100], [50, 400], [60, 700], [70, 1000], [80, 1400], [90, 2000], [95, 2400], [100, 2800]];
-      const k = Math.max(1, pts.findIndex(p => p[0] >= a)), [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
-      return Math.round((y0 + (y1 - y0) * (a - x0) / (x1 - x0)) / 50) * 50;
+      const base = both || c === me ? mine : theirs;
+      return Math.round(Math.min(3000, Math.max(100, base + (a - usual(base)) * 15)) / 50) * 50;
     };
     summary.textContent = '';
     const col = c => h('div', {}, h('small', {}, both ? (c === 'w' ? 'White' : 'Black') : c === me ? 'You' : gameName(game)), h('b', {}, acc[c] + '%'));
@@ -111,7 +115,7 @@ screens.review = (app, game) => {
       h('div', {class: 'counts'}, Object.entries(LABELS).map(([k, [icon, label]]) =>
         h('div', {class: k}, h('b', {}, counts.w[k] || 0), h('span', {}, h('i', {class: 'badge ' + k}, icon), label), h('b', {}, counts.b[k] || 0)))),
       h('div', {class: 'counts phases'},
-        h('div', {}, h('b', {}, rating(acc.w, sides.w.length)), h('span', {}, 'Game rating (estimate)'), h('b', {}, rating(acc.b, sides.b.length))),
+        h('div', {}, h('b', {}, rating(acc.w, sides.w.length, 'w')), h('span', {}, 'Game rating (estimate)'), h('b', {}, rating(acc.b, sides.b.length, 'b'))),
         ['Opening', 'Middlegame', 'Endgame'].map(p => h('div', {}, h('b', {}, grade(phases.w[p])), h('span', {}, p), h('b', {}, grade(phases.b[p]))))),
       h('small', {class: 'muted'}, openingName(game.sans) || ''));
     const pts = res.evals.map((e, i) => `${i},${100 - winPct(e)}`).join(' ');
@@ -120,8 +124,7 @@ screens.review = (app, game) => {
     graph.onclick = e => { const b = graph.getBoundingClientRect(); show(Math.round((e.clientX - b.left) / b.width * n)); };
     list.textContent = '';
     verbose.forEach((m, i) => list.append(h('button', {class: res.moves[i].cls, onclick: () => show(i + 1)}, `${m.color === 'w' ? Math.floor(i / 2) + 1 + '. ' : ''}${m.san} ${LABELS[res.moves[i].cls][0]}`)));
-    const mine = acc[me];
-    if (!both && game.accuracy !== mine) { game.accuracy = mine; }
+    if (!both && game.accuracy !== acc[me]) game.accuracy = acc[me];
     show(at);
   }
   async function run() {

@@ -12,7 +12,7 @@ const out = process.env.OUT;
   const nav = await p.locator('#nav').boundingBox(), w = nav.width / 5, y = nav.y + nav.height / 2;
   await p.mouse.move(nav.x + w * .5, y); await p.mouse.down(); await p.mouse.move(nav.x + w * 2.3, y, {steps: 8}); await p.screenshot({path: out + '/g3.png'}); await p.mouse.up(); await p.waitForTimeout(700);
   console.log('after drag:', await p.locator('#app').getAttribute('class')); await p.screenshot({path: out + '/g4.png'});
-  await p.locator('#nav button', {hasText: 'Home'}).click(); await p.getByRole('button', {name: /Play Coach/}).click(); await p.waitForTimeout(1500); await p.screenshot({path: out + '/g5.png'});
+  await p.locator('#nav button', {hasText: 'Home'}).click(); await p.getByRole('button', {name: /Play Coach/}).click(); await p.getByRole('button', {name: 'Unrated', exact: true}).click(); await p.waitForTimeout(1500); await p.screenshot({path: out + '/g5.png'});
   await p.getByRole('button', {name: /Hint/}).click(); await p.waitForTimeout(2000);
   await p.locator('.screen-game .back').click(); await p.locator('#nav button', {hasText: 'More'}).click(); await p.waitForTimeout(700); await p.screenshot({path: out + '/g6.png'});
   console.log('spoken:', await p.evaluate(() => said));
